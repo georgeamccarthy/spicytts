@@ -1,6 +1,16 @@
 {
   "tooltip.idle": "SpicyTTS: highlight text, tap Left Option",
-  "tooltip.loading": "Getting ready to read (click to cancel)",
-  "tooltip.reading": "Reading sentence %1 of %2 (click to pause, right click to stop)",
-  "tooltip.paused": "Paused at sentence %1 of %2 (click to resume, right click to forget)"
+  "tooltip.loading": "SpicyTTS: getting ready",
+  "tooltip.reading": "SpicyTTS: sentence %1 of %2",
+  "tooltip.paused": "SpicyTTS: paused at sentence %1 of %2",
+  "state.idle": "Highlight text, tap Left Option",
+  "state.loading": "Getting ready…",
+  "state.reading": "Reading sentence %1 of %2",
+  "state.paused": "Paused at sentence %1 of %2 (tap Left Option to resume)",
+  "setting.voice": "Voice",
+  "setting.speed": "Speed",
+  "setting.caption": "Caption",
+  "on": "on",
+  "off": "off",
+  "edit": "Edit settings"
 }

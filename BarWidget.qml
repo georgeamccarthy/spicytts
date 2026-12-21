@@ -7,7 +7,9 @@ import qs.Commons
 import qs.Commons as Commons
 import qs.Ui
 
-// Read-aloud (spicy-say, Kokoro) in the bar, plus a caption while it speaks.
+// SpicyTTS: read-aloud (spicy-say, Kokoro) in the bar: a chilli that speaks, a glow round the window being read,
+// and (if enabled in the config) a caption. Left click shows the settings (read-only; they live in
+// ~/.config/spicytts/config.json), middle click pauses/resumes, right click stops.
 // spicy-say keeps $XDG_RUNTIME_DIR/spicytts-live.json current ({playing, index, count, sentence, startMs, durationMs});
 // a paused read sets paused/index/count there. Clicks go to spicy-control.
 // Word timing is estimated: the sentence's spoken length spread over its words by character count.
@@ -29,11 +31,21 @@ BarWidget {
   property real nowMs: 0
   // Window being read from, relative to its monitor: {x, y, w, h, radius}; written by spicy-read.
   property var target: null
+  readonly property bool captionShown: root.caption && root.playing && root.sentence !== ""
   readonly property bool glowing: (root.loading || root.playing) && root.target !== null
   // Looping animations stop when Omarchy's animations are off (Style.duration returns 0).
   readonly property bool animated: Style.duration(100) > 0
   property int pausedIndex: 0
   property int pausedCount: 0
+
+  // Settings: a small JSON file, edited by hand (or Alt+Up/Down for speed). Missing keys use defaults.
+  readonly property string configPath: (Quickshell.env("XDG_CONFIG_HOME") || Quickshell.env("HOME") + "/.config") + "/spicytts/config.json"
+  property string voice: "bm_daniel"
+  property real speed: 1.0
+  property bool caption: false
+
+  property bool popupOpen: false
+  function close() { popupOpen = false }
 
   // Words of the current sentence and where each ends, as a fraction of the sentence's characters.
   readonly property var words: root.sentence.split(/\s+/).filter(function(w) { return w.length > 0 })
@@ -52,6 +64,21 @@ BarWidget {
   }
 
   Translations { id: strings; directory: Qt.resolvedUrl("i18n") }
+
+  FileView {
+    id: configFile
+    path: root.configPath
+    watchChanges: true
+    printErrors: false
+    onFileChanged: reload()
+    onLoaded: {
+      var c = {}
+      try { c = JSON.parse(text()) } catch (e) { return }
+      root.voice = String(c.voice || "bm_daniel").slice(0, 40)
+      root.speed = Math.min(2, Math.max(0.5, Number(c.speed) || 1))
+      root.caption = c.caption === true
+    }
+  }
 
   FileView {
     id: liveFile
@@ -116,26 +143,129 @@ BarWidget {
     id: button
     anchors.fill: parent
     bar: root.bar
-    // text-to-speech: pulses while loading, lit while reading; idle and paused look the same (tooltip tells them apart)
-    text: String.fromCodePoint(0xF050A)
     slotSize: Style.bar.statusSlot
     active: root.playing || root.loading
-    opacity: root.loading ? pulse.level : 1
     useActiveColor: true
+    opacity: root.loading ? pulse.level : 1
+    // The icon: a chilli (spicy) giving off sound waves (text to speech). Lit while reading, pulsing while loading.
+    iconComponent: Component {
+      // Drawn on a 24×24 grid: a chilli (body and stem) on the left, two sound waves on the right.
+      Shape {
+        id: icon
+        readonly property color ink: button.active ? button.activeColor : button.foreground
+        width: 24
+        height: 24
+        preferredRendererType: Shape.CurveRenderer
+        ShapePath {   // body: a curved pod, fat at the top, narrowing to a hooked tip
+          fillColor: icon.ink
+          strokeColor: "transparent"
+          PathSvg { path: "M 5.6 7.2 C 2.4 9.4 2.2 15.2 5.4 19.4 C 6.8 21.2 9.2 21.6 9.6 20.4 C 9.9 19.6 8.9 19.3 8.4 18.4 C 6.6 15.4 7.2 11.6 9.6 9.0 C 10.6 7.9 10.0 6.6 8.8 6.4 C 7.7 6.2 6.6 6.5 5.6 7.2 Z" }
+        }
+        ShapePath {   // stem
+          fillColor: "transparent"
+          strokeColor: icon.ink
+          strokeWidth: 1.8
+          capStyle: ShapePath.RoundCap
+          PathSvg { path: "M 7.6 6.6 C 7.8 4.8 9.0 3.4 11.0 3.2" }
+        }
+        ShapePath {   // sound waves
+          fillColor: "transparent"
+          strokeColor: icon.ink
+          strokeWidth: 2.0
+          capStyle: ShapePath.RoundCap
+          PathSvg { path: "M 13.4 9.2 C 14.8 10.8 14.8 13.2 13.4 14.8 M 16.4 6.6 C 19.2 9.8 19.2 14.2 16.4 17.4 M 19.4 4.2 C 23.4 8.6 23.4 15.4 19.4 19.8" }
+        }
+      }
+    }
     tooltipText: root.loading ? strings.t("tooltip.loading") : root.playing ? strings.t("tooltip.reading").arg(root.index + 1).arg(root.count)
       : root.paused ? strings.t("tooltip.paused").arg(root.pausedIndex + 1).arg(Math.max(root.pausedCount, root.pausedIndex + 1))
       : strings.t("tooltip.idle")
     onPressed: function(mouseButton) {
       if (!root.bar) return
       if (mouseButton === Qt.RightButton) root.bar.run("spicy-control stop")
-      else if (root.playing || root.paused || root.loading) root.bar.run("spicy-control toggle")
+      else if (mouseButton === Qt.MiddleButton) { if (root.playing || root.paused || root.loading) root.bar.run("spicy-control toggle") }
+      else root.popupOpen = !root.popupOpen
     }
   }
+
+  // Settings card: shows the current state only; settings are changed in the config file.
+  PopupCard {
+    id: popup
+    anchorItem: root
+    bar: root.bar
+    owner: root
+    open: root.popupOpen
+    contentWidth: popup.fittedContentWidth(Style.space(260))
+    contentHeight: popup.fittedContentHeight(settingsColumn.implicitHeight)
+
+    Column {
+      id: settingsColumn
+      width: parent.width
+      spacing: Style.space(6)
+
+      Text {
+        textFormat: Text.PlainText
+        text: "SpicyTTS"
+        color: Commons.Color.popups.text
+        font.family: Style.font.family
+        font.pixelSize: Style.font.subtitle
+        font.bold: true
+      }
+      Text {
+        textFormat: Text.PlainText
+        text: root.loading ? strings.t("state.loading") : root.playing ? strings.t("state.reading").arg(root.index + 1).arg(root.count)
+          : root.paused ? strings.t("state.paused").arg(root.pausedIndex + 1).arg(Math.max(root.pausedCount, root.pausedIndex + 1))
+          : strings.t("state.idle")
+        color: Qt.rgba(Commons.Color.popups.text.r, Commons.Color.popups.text.g, Commons.Color.popups.text.b, 0.7)
+        font.family: Style.font.family
+        font.pixelSize: Style.font.body
+      }
+      Repeater {
+        model: [
+          [strings.t("setting.voice"), root.voice],
+          [strings.t("setting.speed"), Commons.I18n.formatNumber(root.speed, 1) + "×"],
+          [strings.t("setting.caption"), root.caption ? strings.t("on") : strings.t("off")]
+        ]
+        Row {
+          required property var modelData
+          spacing: Style.space(8)
+          Text {
+            textFormat: Text.PlainText
+            text: modelData[0]
+            width: Style.space(70)
+            color: Qt.rgba(Commons.Color.popups.text.r, Commons.Color.popups.text.g, Commons.Color.popups.text.b, 0.7)
+            font.family: Style.font.family
+            font.pixelSize: Style.font.body
+          }
+          Text {
+            textFormat: Text.PlainText
+            text: modelData[1]
+            color: Commons.Color.popups.text
+            font.family: Style.font.family
+            font.pixelSize: Style.font.body
+          }
+        }
+      }
+      Text {
+        textFormat: Text.PlainText
+        text: strings.t("edit")
+        color: Commons.Color.accent
+        font.family: Style.font.family
+        font.pixelSize: Style.font.body
+        MouseArea {
+          anchors.fill: parent
+          cursorShape: Qt.PointingHandCursor
+          onClicked: { root.bar.run("omarchy-launch-editor '" + root.configPath.replace(/'/g, "") + "'"); root.close() }
+        }
+      }
+    }
+  }
+
 
   // Overlay: an edge glow around the window being read (a light running round it while loading, breathing
   // while reading) and the caption. Click-through, no keyboard focus.
   OverlayWindow {
-    shown: root.glowing || (root.playing && root.sentence !== "")
+    shown: root.glowing || root.captionShown
     shownKeyboardFocus: WlrKeyboardFocus.None
     WlrLayershell.namespace: "georgeamccarthy-spicytts"
     mask: Region {}
@@ -213,7 +343,7 @@ BarWidget {
 
     Rectangle {
       id: card
-      visible: root.playing && root.sentence !== ""
+      visible: root.captionShown
       readonly property int pad: Style.space(16)
       width: Math.min(Style.space(760), Math.ceil(sentenceMetrics.advanceWidth) + root.words.length * Style.space(7) + 2 * pad)
       height: wordFlow.implicitHeight + 2 * pad

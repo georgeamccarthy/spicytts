@@ -1,0 +1,27 @@
+#!/bin/bash
+# spicy-key back|next|faster|slower: SpicyTTS's Alt+arrow keys.
+# While spicy-say is reading: previous/next sentence, or speed up/down (saved to the config, applied at once).
+# When nothing is being read, the key goes on to the focused app as usual (e.g. browser back/forward).
+cfg="${XDG_CONFIG_HOME:-$HOME/.config}/spicytts/config.json"
+# Signal the python process, not `uv run` (whose command line also matches): python handles the signals.
+pid=$(pgrep -f 'spicy-say( |$)' | while read -r p; do [[ $(ps -o comm= -p "$p") == python* ]] && echo "$p"; done | head -1)
+
+if [[ -z $pid ]]; then
+  case $1 in back) key=Left ;; next) key=Right ;; faster) key=Up ;; slower) key=Down ;; *) exit 2 ;; esac
+  for s in down up; do hyprctl dispatch "hl.dsp.send_key_state({ mods = \"ALT\", key = \"$key\", state = \"$s\" })" >/dev/null; sleep 0.03; done
+  exit
+fi
+
+case $1 in
+  back) kill -USR1 "$pid" ;;
+  next) kill -USR2 "$pid" ;;
+  faster|slower)
+    step=$([[ $1 == faster ]] && echo 0.1 || echo -0.1)
+    mkdir -p "$(dirname "$cfg")"; [[ -s $cfg ]] || echo '{}' >"$cfg"
+    tmp=$(mktemp)
+    jq --argjson d "$step" '.speed = ((((.speed // 1) + $d) * 10 | round) / 10 | if . < 0.5 then 0.5 elif . > 2 then 2 else . end)' "$cfg" >"$tmp" && cat "$tmp" >"$cfg"
+    rm -f "$tmp"
+    kill -HUP "$pid"
+    omarchy-osd -m "SpicyTTS speed $(jq -r '.speed' "$cfg")×" -d 900 >/dev/null 2>&1 || true ;;
+  *) echo "usage: spicy-key back|next|faster|slower" >&2; exit 2 ;;
+esac

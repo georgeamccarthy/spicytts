@@ -5,7 +5,9 @@
 # ///
 """spicy-say [-v VOICE] [-s SPEED] [-o out.wav] [--state FILE] [--from N] TEXT...   (or pipe text on stdin).
 Local Kokoro TTS on CPU. Speaks sentence by sentence, generating a few ahead, so long text starts within seconds.
-Signals while speaking: SIGUSR1 = back to the previous sentence, SIGUSR2 = skip to the next, SIGTERM = stop.
+Defaults (voice, speed) come from ~/.config/spicytts/config.json.
+Signals while speaking: SIGUSR1 = back to the previous sentence, SIGUSR2 = skip to the next, SIGTERM = stop,
+SIGHUP = re-read the speed from the config and restart the current sentence at it.
 With --state, it keeps {"text", "index"} of the sentence being spoken there, so `--state FILE --from N` resumes
 at the start of that sentence; the file is removed once the text is read to the end.
 It keeps $XDG_RUNTIME_DIR/spicytts-live.json current (playing / loading / paused) for the read-aloud bar plugin
@@ -15,9 +17,20 @@ import onnxruntime as ort; ort.set_default_logger_severity(3)
 from kokoro_onnx import Kokoro
 
 d = os.path.expanduser("~/.local/share/kokoro")
+CONFIG = os.path.join(os.environ.get("XDG_CONFIG_HOME", os.path.expanduser("~/.config")), "spicytts", "config.json")
+def config():
+    try:
+        with open(CONFIG) as f: c = json.load(f)
+        return c if isinstance(c, dict) else {}
+    except (OSError, ValueError):
+        return {}
+def clamp_speed(v):
+    try: return min(2.0, max(0.5, float(v)))
+    except (TypeError, ValueError): return 1.0
+cfg = config()
 p = argparse.ArgumentParser()
-p.add_argument("-v", "--voice", default="bm_daniel")
-p.add_argument("-s", "--speed", type=float, default=1.0)
+p.add_argument("-v", "--voice", default=str(cfg.get("voice") or "bm_daniel"))
+p.add_argument("-s", "--speed", type=float, default=clamp_speed(cfg.get("speed", 1.0)))
 p.add_argument("-o", "--out")
 p.add_argument("--state")
 p.add_argument("--from", dest="start", type=int, default=0)
@@ -41,6 +54,7 @@ AHEAD, GAP = 4, 0.25           # sentences generated ahead of the one playing; p
 
 cache, cond = {}, threading.Condition()
 pos = min(max(a.start, 0), n)  # next sentence to send to the player
+speed = a.speed
 def generate():
     while True:
         with cond:
@@ -48,14 +62,16 @@ def generate():
             if not todo:
                 cond.wait(0.5); continue
             i = todo[0]
+        sp = speed
         try:
-            samples, sr = k.create(sentences[i], voice=a.voice, speed=a.speed, lang=lang)
+            samples, sr = k.create(sentences[i], voice=a.voice, speed=sp, lang=lang)
             audio = samples.astype("float32").tobytes()
         except Exception as e:                      # e.g. a "sentence" of only symbols: skip it, never stall
             print(f"say: skipping sentence {i}: {e}", file=sys.stderr)
             audio, sr = b"", 24000
         with cond:
-            cache[i] = (audio, sr); cond.notify_all()
+            if sp == speed: cache[i] = (audio, sr)   # else the speed changed mid-generation: make it again
+            cond.notify_all()
 threading.Thread(target=generate, daemon=True).start()
 
 player, starts, play_end = None, [], 0.0   # starts: (sentence index, time it begins playing)
@@ -100,26 +116,33 @@ def stop_player():
 
 # Signal handlers only record what was asked; the loop below acts on it between short audio chunks.
 # (Raising from a handler could land inside a lock and leave it held, which hung say.)
-jump = 0
+jump, respeed = 0, False
 def on_jump(sig, _):
     global jump
     jump += -1 if sig == signal.SIGUSR1 else 1
+def on_hup(*_):
+    global respeed
+    respeed = True
 def on_term(*_):
     idx = current(); save(idx)
     live({"playing": False, "paused": bool(a.state), "index": idx, "count": n})
     if player: player.kill()
     os._exit(0)
 signal.signal(signal.SIGTERM, on_term); signal.signal(signal.SIGINT, on_term)
-signal.signal(signal.SIGUSR1, on_jump); signal.signal(signal.SIGUSR2, on_jump)
+signal.signal(signal.SIGUSR1, on_jump); signal.signal(signal.SIGUSR2, on_jump); signal.signal(signal.SIGHUP, on_hup)
 
 CHUNK = 4 * 2400   # bytes per write: 0.1 s at 24 kHz, so a jump lands within about that
 def handle_jump():
-    global jump, pos
-    if not jump: return False
+    global jump, pos, respeed, speed
+    if not jump and not respeed: return False
     d, jump = jump, 0
     new = min(max(current() + d, 0), n - 1)
     stop_player()
     with cond:
+        if respeed:   # new speed: drop audio made at the old one and restart this sentence
+            respeed = False
+            speed = clamp_speed(config().get("speed", speed))
+            cache.clear()
         pos = new; cond.notify_all()
     save(pos)
     return True
@@ -131,7 +154,7 @@ while True:
         if pos not in cache and time.monotonic() >= play_end:
             live({"playing": False, "loading": True})   # nothing audible while this sentence generates
         with cond:
-            while pos not in cache and not jump: cond.wait(0.1)
+            while pos not in cache and not jump and not respeed: cond.wait(0.1)
             item = cache.get(pos)
         if handle_jump() or item is None: continue
         audio, sr = item
@@ -149,7 +172,7 @@ while True:
             pos += 1; cond.notify_all()
         try:
             for off in range(0, len(audio), CHUNK):
-                if jump: break
+                if jump or respeed: break
                 player.stdin.write(audio[off:off + CHUNK]); player.stdin.flush()
         except BrokenPipeError:
             stop_player()

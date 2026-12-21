@@ -1,6 +1,6 @@
 # SpicyTTS
 
-Highlight text anywhere on [Omarchy](https://omarchy.org), tap **Left Option**, and hear it read aloud in a natural voice that runs on your own machine. A caption lights up each word as it's spoken and the window you're reading glows, so your eyes have something to follow.
+Highlight text anywhere on [Omarchy](https://omarchy.org), tap **Left Option**, and hear it read aloud in a natural voice that runs on your own machine. The window you're reading glows while it speaks, so you can keep your eyes on the text and read along.
 
 Use it for anything, but it's designed for people with ADHD who take text in best by reading along while it's read to them.
 
@@ -17,8 +17,21 @@ Adults with ADHD report that AI-powered text-to-speech narration supports focus 
 |---|---|
 | Left Option (tap) | Read the highlighted text. Tap again to pause, again to resume. |
 | Alt + Left / Right | Previous / next sentence while reading. |
+| Alt + Up / Down | Faster / slower while reading. |
 
-The bar icon pulses while the voice loads and lights up while it reads. Click it to pause or resume, right click to stop.
+The chilli in the bar pulses while the voice loads and lights up while it reads. Click it to see the settings, middle click to pause or resume, right click to stop.
+
+## Settings
+
+`~/.config/spicytts/config.json`:
+
+```json
+{ "voice": "bm_daniel", "speed": 1.0, "caption": false }
+```
+
+- `voice`: any [Kokoro voice](https://huggingface.co/hexgrad/Kokoro-82M/blob/main/VOICES.md) (English ones start with `a` or `b`).
+- `speed`: 0.5 to 2. Alt + Up / Down change it too.
+- `caption`: `true` shows the sentence being read near the bottom of the screen, each word lit as it's spoken.
 
 ## Install
 
@@ -31,15 +44,15 @@ omarchy plugin add https://github.com/georgeamccarthy/spicytts --enable
 
 The installer adds the keys to `~/.config/hypr/bindings.lua`, links its commands into `~/.local/bin`, and downloads the voice model (about 350 MB).
 
-The voice is [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M) via [kokoro-onnx](https://github.com/thewh1teagle/kokoro-onnx): offline, free, and fine on a laptop CPU. It also works from the terminal: `spicy-say "any text"`, or `spicy-say -v af_heart` for another voice.
+The voice is [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M) via [kokoro-onnx](https://github.com/thewh1teagle/kokoro-onnx): offline, free, and fine on a laptop CPU. It also works from the terminal: `spicy-say "any text"`.
 
 ## Uninstall
 
 ```bash
 omarchy plugin remove georgeamccarthy.spicytts
-rm ~/.local/bin/spicy-* && rm -r ~/.local/share/kokoro
+rm ~/.local/bin/spicy-* && rm -r ~/.local/share/kokoro ~/.config/spicytts
 ```
 
-Then delete the SpicyTTS lines from `~/.config/hypr/bindings.lua`.
+Then delete the lines between `-- SpicyTTS begin` and `-- SpicyTTS end` in `~/.config/hypr/bindings.lua`.
 
 MIT licensed.
