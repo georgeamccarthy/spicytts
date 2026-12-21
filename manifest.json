@@ -2,11 +2,21 @@
   "schemaVersion": 1,
   "id": "georgeamccarthy.spicytts",
   "name": "SpicyTTS",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "author": "georgeamccarthy",
   "license": "MIT",
   "description": "Read highlighted text aloud with a local voice (Kokoro): tap Left Option, pause and resume, skip sentences, and follow along with a word-by-word caption and a glow round the window",
-  "kinds": ["bar-widget"],
-  "entryPoints": { "barWidget": "BarWidget.qml" },
-  "barWidget": { "displayName": "SpicyTTS", "description": "Read-aloud status, pause/resume and captions", "category": "Tools", "allowMultiple": false, "defaultSection": "right" }
+  "kinds": [
+    "bar-widget"
+  ],
+  "entryPoints": {
+    "barWidget": "BarWidget.qml"
+  },
+  "barWidget": {
+    "displayName": "SpicyTTS",
+    "description": "Read-aloud status, pause/resume and captions",
+    "category": "Tools",
+    "allowMultiple": false,
+    "defaultSection": "right"
+  }
 }
