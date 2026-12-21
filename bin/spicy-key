@@ -7,8 +7,13 @@ cfg="${XDG_CONFIG_HOME:-$HOME/.config}/spicytts/config.json"
 pid=$(pgrep -f 'spicy-say( |$)' | while read -r p; do [[ $(ps -o comm= -p "$p") == python* ]] && echo "$p"; done | head -1)
 
 if [[ -z $pid ]]; then
-  case $1 in back) key=Left ;; next) key=Right ;; faster) key=Up ;; slower) key=Down ;; *) exit 2 ;; esac
-  for s in down up; do hyprctl dispatch "hl.dsp.send_key_state({ mods = \"ALT\", key = \"$key\", state = \"$s\" })" >/dev/null; sleep 0.03; done
+  # Send the key this action is bound to (from the config) on to the app.
+  combo=$(jq -r --arg a "$1" '(.keys // {})[$a] // ({back: "ALT + Left", next: "ALT + Right", faster: "ALT + Up", slower: "ALT + Down"}[$a]) // empty' "$cfg" 2>/dev/null)
+  [[ -z $combo ]] && combo=$(case $1 in back) echo "ALT + Left" ;; next) echo "ALT + Right" ;; faster) echo "ALT + Up" ;; slower) echo "ALT + Down" ;; esac)
+  [[ -z $combo ]] && exit 2
+  key=$(sed -E 's/.*\+ *//; s/ +$//' <<<"$combo")
+  mods=$(sed -E 's/ *\+ *[^+]*$//; s/ *\+ */ /g' <<<"$combo"); [[ $mods == "$combo" ]] && mods=""
+  for s in down up; do hyprctl dispatch "hl.dsp.send_key_state({ mods = \"$mods\", key = \"$key\", state = \"$s\" })" >/dev/null; sleep 0.03; done
   exit
 fi
 

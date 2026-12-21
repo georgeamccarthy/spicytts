@@ -8,7 +8,7 @@ bin="$HOME/.local/bin"; model="$HOME/.local/share/kokoro"; binds="$HOME/.config/
 missing=()
 for c in uv jq wl-copy wl-paste pw-cat hyprctl; do command -v "$c" >/dev/null || missing+=("$c"); done
 if ((${#missing[@]})); then
-  echo "Missing: ${missing[*]}. Install them first (uv, jq, wl-clipboard, pipewire)." >&2; exit 1
+  echo "Missing commands: ${missing[*]}. Install uv, jq, wl-clipboard and pipewire, then run this again." >&2; exit 1
 fi
 
 echo "Linking commands into $bin"
@@ -31,7 +31,13 @@ echo | "$bin/spicy-say" 2>/dev/null || true
 cfg="${XDG_CONFIG_HOME:-$HOME/.config}/spicytts/config.json"
 if [[ ! -s $cfg ]]; then
   mkdir -p "$(dirname "$cfg")"
-  echo '{ "voice": "bm_daniel", "speed": 1.0, "caption": false, "glow": true }' >"$cfg"
+  echo '{
+  "voice": "bm_daniel",
+  "speed": 1.0,
+  "caption": false,
+  "glow": true,
+  "keys": { "read": "ALT + Alt_L", "back": "ALT + Left", "next": "ALT + Right", "faster": "ALT + Up", "slower": "ALT + Down" }
+}' >"$cfg"
 fi
 
 # Keys live between markers, so re-running the installer after an update replaces them.
@@ -39,17 +45,11 @@ echo "Setting up keys in $binds"
 touch "$binds"
 sed -i '/^-- SpicyTTS begin/,/^-- SpicyTTS end/d' "$binds"
 cat >>"$binds" <<'LUA'
--- SpicyTTS begin (managed by SpicyTTS's install.sh)
--- Left Option tapped alone: read the highlighted text (again to pause, again to resume). A release bind, so
--- Alt shortcuts (another key pressed during the hold) don't trigger it.
-o.bind("ALT + Alt_L", "SpicyTTS: read highlighted text", "spicy-read", { release = true, non_consuming = true })
--- While reading: Alt+Left/Right previous/next sentence, Alt+Up/Down faster/slower. Otherwise passed to the app.
-o.bind("ALT + Left", "SpicyTTS: previous sentence", "spicy-key back")
-o.bind("ALT + Right", "SpicyTTS: next sentence", "spicy-key next")
-o.bind("ALT + Up", "SpicyTTS: faster", "spicy-key faster")
-o.bind("ALT + Down", "SpicyTTS: slower", "spicy-key slower")
+-- SpicyTTS begin (managed by SpicyTTS's install.sh). Keys are set in ~/.config/spicytts/config.json.
+pcall(dofile, os.getenv("HOME") .. "/.config/hypr/spicytts.lua")
 -- SpicyTTS end
 LUA
+"$bin/spicy-control" keys
 hyprctl reload >/dev/null 2>&1 || true
 rm -f "$bin/spicy-skip"   # replaced by spicy-key
 

@@ -44,6 +44,31 @@ BarWidget {
   property real speed: 1.0
   property bool caption: false
   property bool glow: true
+  property var keys: ({})            // action -> Hyprland key combo from the config ("" or false = off)
+  property string appliedKeys: ""    // last keys JSON handed to spicy-control keys
+  readonly property var defaultKeys: ({ read: "ALT + Alt_L", back: "ALT + Left", next: "ALT + Right", faster: "ALT + Up", slower: "ALT + Down" })
+  function keyFor(action) {
+    var k = root.keys && root.keys[action] !== undefined ? root.keys[action] : root.defaultKeys[action]
+    return typeof k === "string" ? k : ""
+  }
+  // "ALT + Alt_L" -> "Left Alt", "SUPER + ALT + Left" -> "Super Alt ←"; "" -> off.
+  function prettyKey(combo) {
+    if (!combo) return strings.t("off")
+    var parts = combo.split("+").map(function(p) { return p.trim() }).filter(function(p) { return p.length > 0 })
+    var key = parts.pop()
+    var lone = /^(Alt|Super|Control|Shift|Meta)_([LR])$/.exec(key)
+    if (lone) return (lone[2] === "L" ? strings.t("key.left") : strings.t("key.right")).arg(lone[1] === "Control" ? "Ctrl" : lone[1])
+    var arrows = { Left: "←", Right: "→", Up: "↑", Down: "↓" }
+    var mods = parts.map(function(m) { m = m.toLowerCase(); return m === "control" || m === "ctrl" ? "Ctrl" : m.charAt(0).toUpperCase() + m.slice(1) })
+    return mods.concat([arrows[key] || key]).join(" ")
+  }
+  // Two keys in one row: "Alt ← →" when they share modifiers, else "a / b".
+  function prettyPair(a, b) {
+    var pa = prettyKey(keyFor(a)), pb = prettyKey(keyFor(b))
+    var ia = pa.lastIndexOf(" "), ib = pb.lastIndexOf(" ")
+    if (keyFor(a) && keyFor(b) && ia > 0 && pa.slice(0, ia) === pb.slice(0, ib)) return pa + " " + pb.slice(ib + 1)
+    return pa + " / " + pb
+  }
 
   property bool popupOpen: false
   function close() { popupOpen = false }
@@ -79,6 +104,10 @@ BarWidget {
       root.speed = Math.min(2, Math.max(0.5, Number(c.speed) || 1))
       root.caption = c.caption === true
       root.glow = c.glow !== false
+      root.keys = c.keys && typeof c.keys === "object" ? c.keys : ({})
+      // Keys changed: rewrite the Hyprland bindings (spicy-control only reloads Hyprland if they differ).
+      var k = JSON.stringify(c.keys || null)
+      if (k !== root.appliedKeys) { root.appliedKeys = k; if (root.bar) root.bar.run("spicy-control keys") }
     }
   }
 
@@ -151,37 +180,37 @@ BarWidget {
     opacity: root.loading ? pulse.level : 1
     // The icon: a chilli (spicy) giving off sound waves (text to speech). Lit while reading, pulsing while loading.
     iconComponent: Component {
-      // Drawn on a 24×24 grid: a chilli (body and stem) on the left, two sound waves on the right.
+      // Drawn on a 24×24 grid: a chilli (stem, cap and curved pod) on the left, two sound waves on the right.
       Shape {
         id: icon
         readonly property color ink: button.active ? button.activeColor : button.foreground
         width: 24
         height: 24
         preferredRendererType: Shape.CurveRenderer
-        ShapePath {   // body: a curved pod, fat at the top, narrowing to a hooked tip
+        ShapePath {   // chilli: cap and pod
           fillColor: icon.ink
           strokeColor: "transparent"
-          PathSvg { path: "M 5.6 7.2 C 2.4 9.4 2.2 15.2 5.4 19.4 C 6.8 21.2 9.2 21.6 9.6 20.4 C 9.9 19.6 8.9 19.3 8.4 18.4 C 6.6 15.4 7.2 11.6 9.6 9.0 C 10.6 7.9 10.0 6.6 8.8 6.4 C 7.7 6.2 6.6 6.5 5.6 7.2 Z" }
+          PathSvg { path: "M 3.0 8.6 C 3.0 6.4 4.6 5.4 6.6 5.4 C 8.6 5.4 10.2 6.4 10.2 8.6 Z M 3.2 10.1 L 10.2 10.1 C 10.6 15.6 8.6 20.4 3.4 22.8 C 2.9 23.0 2.6 22.5 3.0 22.1 C 5.2 19.6 2.9 15.6 3.2 10.1 Z" }
         }
         ShapePath {   // stem
           fillColor: "transparent"
           strokeColor: icon.ink
-          strokeWidth: 1.8
+          strokeWidth: 2.2
           capStyle: ShapePath.RoundCap
-          PathSvg { path: "M 7.6 6.6 C 7.8 4.8 9.0 3.4 11.0 3.2" }
+          PathSvg { path: "M 6.6 5.6 C 6.6 3.8 7.4 2.6 9.2 2.2" }
         }
         ShapePath {   // sound waves
           fillColor: "transparent"
           strokeColor: icon.ink
-          strokeWidth: 2.0
+          strokeWidth: 2.2
           capStyle: ShapePath.RoundCap
-          PathSvg { path: "M 13.4 9.2 C 14.8 10.8 14.8 13.2 13.4 14.8 M 16.4 6.6 C 19.2 9.8 19.2 14.2 16.4 17.4 M 19.4 4.2 C 23.4 8.6 23.4 15.4 19.4 19.8" }
+          PathSvg { path: "M 14 9.1 A 4.8 4.8 0 0 1 14 15.9 M 17 4.9 A 10 10 0 0 1 17 20.1" }
         }
       }
     }
     tooltipText: root.loading ? strings.t("tooltip.loading") : root.playing ? strings.t("tooltip.reading").arg(root.index + 1).arg(root.count)
       : root.paused ? strings.t("tooltip.paused").arg(root.pausedIndex + 1).arg(Math.max(root.pausedCount, root.pausedIndex + 1))
-      : strings.t("tooltip.idle")
+      : strings.t("tooltip.idle").arg(root.prettyKey(root.keyFor("read")))
     onPressed: function(mouseButton) {
       if (!root.bar) return
       if (mouseButton === Qt.RightButton) root.bar.run("spicy-control stop")
@@ -216,8 +245,8 @@ BarWidget {
       Text {
         textFormat: Text.PlainText
         text: root.loading ? strings.t("state.loading") : root.playing ? strings.t("state.reading").arg(root.index + 1).arg(root.count)
-          : root.paused ? strings.t("state.paused").arg(root.pausedIndex + 1).arg(Math.max(root.pausedCount, root.pausedIndex + 1))
-          : strings.t("state.idle")
+          : root.paused ? strings.t("state.paused").arg(root.pausedIndex + 1).arg(Math.max(root.pausedCount, root.pausedIndex + 1)).arg(root.prettyKey(root.keyFor("read")))
+          : strings.t("state.idle").arg(root.prettyKey(root.keyFor("read")))
         color: Qt.rgba(Commons.Color.popups.text.r, Commons.Color.popups.text.g, Commons.Color.popups.text.b, 0.7)
         font.family: Style.font.family
         font.pixelSize: Style.font.body
@@ -253,9 +282,9 @@ BarWidget {
       }
 
       Heading { text: strings.t("heading.keys") }
-      InfoRow { label: strings.t("key.read"); value: strings.t("action.read") }
-      InfoRow { label: strings.t("key.skip"); value: strings.t("action.skip") }
-      InfoRow { label: strings.t("key.speed"); value: strings.t("action.speed") }
+      InfoRow { label: root.prettyKey(root.keyFor("read")); value: strings.t("action.read") }
+      InfoRow { label: root.prettyPair("back", "next"); value: strings.t("action.skip") }
+      InfoRow { label: root.prettyPair("faster", "slower"); value: strings.t("action.speed") }
 
       Heading { text: strings.t("heading.settings") }
       InfoRow { label: strings.t("setting.voice"); value: root.voice }

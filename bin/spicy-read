@@ -61,5 +61,5 @@ if [[ -f $state ]]; then
     loading; spicy-say --state "$state" --from "$idx" <<<"$saved" 2>/dev/null; settle; exit
   fi
 fi
-[[ -z ${text//[[:space:]]/} ]] && { notify-send -t 1500 "Read aloud" "Nothing highlighted"; exit; }
+[[ -z ${text//[[:space:]]/} ]] && { notify-send -t 1500 "SpicyTTS" "Nothing highlighted"; exit; }
 loading; spicy-say --state "$state" <<<"$text" 2>/dev/null; settle

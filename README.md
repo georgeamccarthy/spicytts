@@ -1,6 +1,6 @@
 # SpicyTTS
 
-Highlight text anywhere on [Omarchy](https://omarchy.org), tap **Left Option**, and hear it read aloud in a natural voice that runs on your own machine. The window you're reading glows while it speaks, so you can keep your eyes on the text and read along.
+Highlight text anywhere on [Omarchy](https://omarchy.org), tap **Left Alt** (Option on a Mac), and hear it read aloud in a natural voice that runs on your own machine. The window you're reading glows while it speaks, so you can keep your eyes on the text and read along.
 
 Use it for anything, but it's designed for people with ADHD who take text in best by reading along while it's read to them.
 
@@ -15,7 +15,7 @@ Adults with ADHD report that AI-powered text-to-speech narration supports focus 
 
 | Key | Does |
 |---|---|
-| Left Option (tap) | Read the highlighted text. Tap again to pause, again to resume. |
+| Left Alt / Option (tap) | Read the highlighted text. Tap again to pause, again to resume. |
 | Alt + Left / Right | Previous / next sentence while reading. |
 | Alt + Up / Down | Faster / slower while reading. |
 
@@ -26,13 +26,20 @@ The chilli in the bar pulses while the voice loads and lights up while it reads.
 `~/.config/spicytts/config.json`:
 
 ```json
-{ "voice": "bm_daniel", "speed": 1.0, "caption": false, "glow": true }
+{
+  "voice": "bm_daniel",
+  "speed": 1.0,
+  "caption": false,
+  "glow": true,
+  "keys": { "read": "ALT + Alt_L", "back": "ALT + Left", "next": "ALT + Right", "faster": "ALT + Up", "slower": "ALT + Down" }
+}
 ```
 
 - `voice`: any [Kokoro voice](https://huggingface.co/hexgrad/Kokoro-82M/blob/main/VOICES.md) (English ones start with `a` or `b`).
 - `speed`: 0.5 to 2. Alt + Up / Down change it too.
 - `caption`: `true` shows the sentence being read near the bottom of the screen, each word lit as it's spoken.
 - `glow`: `false` turns off the glow round the window being read.
+- `keys`: any [Hyprland key combo](https://wiki.hypr.land/Configuring/Binds/), or `""` to turn a key off. Changes apply as soon as you save.
 
 ## Install
 
