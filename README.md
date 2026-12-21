@@ -1,5 +1,9 @@
 # SpicyTTS
 
+![SpicyTTS reading a highlighted paragraph aloud, with the window glowing and the spoken word lit in the caption](preview.gif)
+
+[Watch with sound](https://github.com/georgeamccarthy/spicytts/releases/download/v1.2.1/spicytts-demo.mp4)
+
 Highlight text anywhere on [Omarchy](https://omarchy.org), tap **Left Alt** (Option on a Mac), and hear it read aloud in a natural voice that runs on your own machine. The window you're reading glows while it speaks, so you can keep your eyes on the text and read along.
 
 Use it for anything, but it's designed for people with ADHD who take text in best by reading along while it's read to them.
