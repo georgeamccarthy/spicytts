@@ -12,5 +12,14 @@
   "setting.caption": "Caption",
   "on": "on",
   "off": "off",
-  "edit": "Edit settings"
+  "edit": "Edit settings",
+  "heading.keys": "Keys",
+  "heading.settings": "Settings",
+  "key.read": "Left Option",
+  "action.read": "Read, pause, resume",
+  "key.skip": "Alt ← →",
+  "action.skip": "Previous, next sentence",
+  "key.speed": "Alt ↑ ↓",
+  "action.speed": "Faster, slower",
+  "setting.glow": "Glow"
 }

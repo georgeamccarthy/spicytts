@@ -31,7 +31,7 @@ echo | "$bin/spicy-say" 2>/dev/null || true
 cfg="${XDG_CONFIG_HOME:-$HOME/.config}/spicytts/config.json"
 if [[ ! -s $cfg ]]; then
   mkdir -p "$(dirname "$cfg")"
-  echo '{ "voice": "bm_daniel", "speed": 1.0, "caption": false }' >"$cfg"
+  echo '{ "voice": "bm_daniel", "speed": 1.0, "caption": false, "glow": true }' >"$cfg"
 fi
 
 # Keys live between markers, so re-running the installer after an update replaces them.

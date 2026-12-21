@@ -32,7 +32,7 @@ BarWidget {
   // Window being read from, relative to its monitor: {x, y, w, h, radius}; written by spicy-read.
   property var target: null
   readonly property bool captionShown: root.caption && root.playing && root.sentence !== ""
-  readonly property bool glowing: (root.loading || root.playing) && root.target !== null
+  readonly property bool glowing: root.glow && (root.loading || root.playing) && root.target !== null
   // Looping animations stop when Omarchy's animations are off (Style.duration returns 0).
   readonly property bool animated: Style.duration(100) > 0
   property int pausedIndex: 0
@@ -43,6 +43,7 @@ BarWidget {
   property string voice: "bm_daniel"
   property real speed: 1.0
   property bool caption: false
+  property bool glow: true
 
   property bool popupOpen: false
   function close() { popupOpen = false }
@@ -77,6 +78,7 @@ BarWidget {
       root.voice = String(c.voice || "bm_daniel").slice(0, 40)
       root.speed = Math.min(2, Math.max(0.5, Number(c.speed) || 1))
       root.caption = c.caption === true
+      root.glow = c.glow !== false
     }
   }
 
@@ -195,7 +197,7 @@ BarWidget {
     bar: root.bar
     owner: root
     open: root.popupOpen
-    contentWidth: popup.fittedContentWidth(Style.space(260))
+    contentWidth: popup.fittedContentWidth(Style.space(300))
     contentHeight: popup.fittedContentHeight(settingsColumn.implicitHeight)
 
     Column {
@@ -220,32 +222,47 @@ BarWidget {
         font.family: Style.font.family
         font.pixelSize: Style.font.body
       }
-      Repeater {
-        model: [
-          [strings.t("setting.voice"), root.voice],
-          [strings.t("setting.speed"), Commons.I18n.formatNumber(root.speed, 1) + "×"],
-          [strings.t("setting.caption"), root.caption ? strings.t("on") : strings.t("off")]
-        ]
-        Row {
-          required property var modelData
-          spacing: Style.space(8)
-          Text {
-            textFormat: Text.PlainText
-            text: modelData[0]
-            width: Style.space(70)
-            color: Qt.rgba(Commons.Color.popups.text.r, Commons.Color.popups.text.g, Commons.Color.popups.text.b, 0.7)
-            font.family: Style.font.family
-            font.pixelSize: Style.font.body
-          }
-          Text {
-            textFormat: Text.PlainText
-            text: modelData[1]
-            color: Commons.Color.popups.text
-            font.family: Style.font.family
-            font.pixelSize: Style.font.body
-          }
+      // Two-column rows: a dim label (or key) and its value (or action).
+      component InfoRow: Row {
+        property string label: ""
+        property string value: ""
+        spacing: Style.space(10)
+        Text {
+          textFormat: Text.PlainText
+          text: parent.label
+          width: Style.space(96)
+          color: Qt.rgba(Commons.Color.popups.text.r, Commons.Color.popups.text.g, Commons.Color.popups.text.b, 0.7)
+          font.family: Style.font.family
+          font.pixelSize: Style.font.body
+        }
+        Text {
+          textFormat: Text.PlainText
+          text: parent.value
+          color: Commons.Color.popups.text
+          font.family: Style.font.family
+          font.pixelSize: Style.font.body
         }
       }
+      component Heading: Text {
+        textFormat: Text.PlainText
+        topPadding: Style.space(6)
+        color: Commons.Color.popups.text
+        font.family: Style.font.family
+        font.pixelSize: Style.font.body
+        font.bold: true
+      }
+
+      Heading { text: strings.t("heading.keys") }
+      InfoRow { label: strings.t("key.read"); value: strings.t("action.read") }
+      InfoRow { label: strings.t("key.skip"); value: strings.t("action.skip") }
+      InfoRow { label: strings.t("key.speed"); value: strings.t("action.speed") }
+
+      Heading { text: strings.t("heading.settings") }
+      InfoRow { label: strings.t("setting.voice"); value: root.voice }
+      InfoRow { label: strings.t("setting.speed"); value: Commons.I18n.formatNumber(root.speed, 1) + "×" }
+      InfoRow { label: strings.t("setting.caption"); value: root.caption ? strings.t("on") : strings.t("off") }
+      InfoRow { label: strings.t("setting.glow"); value: root.glow ? strings.t("on") : strings.t("off") }
+
       Text {
         textFormat: Text.PlainText
         text: strings.t("edit")

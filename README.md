@@ -19,19 +19,20 @@ Adults with ADHD report that AI-powered text-to-speech narration supports focus 
 | Alt + Left / Right | Previous / next sentence while reading. |
 | Alt + Up / Down | Faster / slower while reading. |
 
-The chilli in the bar pulses while the voice loads and lights up while it reads. Click it to see the settings, middle click to pause or resume, right click to stop.
+The chilli in the bar pulses while the voice loads and lights up while it reads. Click it to see the keys and settings, middle click to pause or resume, right click to stop.
 
 ## Settings
 
 `~/.config/spicytts/config.json`:
 
 ```json
-{ "voice": "bm_daniel", "speed": 1.0, "caption": false }
+{ "voice": "bm_daniel", "speed": 1.0, "caption": false, "glow": true }
 ```
 
 - `voice`: any [Kokoro voice](https://huggingface.co/hexgrad/Kokoro-82M/blob/main/VOICES.md) (English ones start with `a` or `b`).
 - `speed`: 0.5 to 2. Alt + Up / Down change it too.
 - `caption`: `true` shows the sentence being read near the bottom of the screen, each word lit as it's spoken.
+- `glow`: `false` turns off the glow round the window being read.
 
 ## Install
 
