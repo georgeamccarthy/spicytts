@@ -1,19 +1,10 @@
 # SpicyTTS
 
-![SpicyTTS reading a highlighted paragraph aloud, with the window glowing and the spoken word lit in the caption](preview.gif)
+![SpicyTTS: highlight text, tap one key, and hear it read aloud with each word lit as it's spoken](preview.gif)
 
 [Watch with sound](https://github.com/georgeamccarthy/spicytts/releases/download/v1.2.1/spicytts-demo.mp4)
 
 Highlight text anywhere on [Omarchy](https://omarchy.org), tap **Left Alt** (Option on a Mac), and hear it read aloud in a natural voice that runs on your own machine. The window you're reading glows while it speaks, so you can keep your eyes on the text and read along.
-
-Use it for anything, but it's designed for people with ADHD who take text in best by reading along while it's read to them.
-
-## Why
-
-Adults with ADHD report that AI-powered text-to-speech narration supports focus and comprehension, particularly for complex texts [1]. They also reread words far more often than other readers, which makes reading slower and less meaningful [2]; a voice that keeps moving sets a steady pace to follow. Reading along while listening hasn't been tested directly in adults yet, so try it and see if it suits you.
-
-1. Thach, H. (2025). Assistive Technology and AI-Driven Narration: ADHD Adults' Experiences in Digital Reading Environments. *The Journal of Applied Instructional Design*.
-2. Stern, P., et al. (2024). Unique Patterns of Eye Movements Characterizing Inattentive Reading in ADHD. *Journal of Attention Disorders*.
 
 ## Keys
 
