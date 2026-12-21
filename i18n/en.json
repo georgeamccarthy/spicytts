@@ -1,0 +1,6 @@
+{
+  "tooltip.idle": "SpicyTTS: highlight text, tap Left Option",
+  "tooltip.loading": "Getting ready to read (click to cancel)",
+  "tooltip.reading": "Reading sentence %1 of %2 (click to pause, right click to stop)",
+  "tooltip.paused": "Paused at sentence %1 of %2 (click to resume, right click to forget)"
+}

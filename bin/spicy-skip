@@ -1,0 +1,12 @@
+#!/bin/bash
+# spicy-skip back|next: while `spicy-say` is reading aloud, jump to the previous/next sentence.
+# Bound to Alt+Left / Alt+Right; when nothing is being read, the keys go to the focused app as usual (browser back/forward).
+pat="spicy-say( |$)"
+# Signal the python process, not `uv run` (whose command line also matches): python handles the signals.
+pid=$(pgrep -f "$pat" | while read -r p; do [[ $(ps -o comm= -p "$p") == python* ]] && echo "$p"; done | head -1)
+if [[ -n $pid ]]; then
+  [[ $1 == back ]] && kill -USR1 "$pid" || kill -USR2 "$pid"
+else
+  key=$([[ $1 == back ]] && echo Left || echo Right)
+  for s in down up; do hyprctl dispatch "hl.dsp.send_key_state({ mods = \"ALT\", key = \"$key\", state = \"$s\" })" >/dev/null; sleep 0.03; done
+fi

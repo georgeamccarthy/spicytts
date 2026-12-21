@@ -1,0 +1,65 @@
+#!/bin/bash
+# SpicyTTS: read the highlighted text aloud with Kokoro (`spicy-say`). Run again while speaking to pause; run again with nothing new
+# highlighted to resume from the start of the paused sentence.
+# Bound to Left Option tapped alone (Hyprland release bind on ALT + Alt_L, added by install.sh).
+# Gets the text by sending the copy shortcut (Ctrl+C, or Ctrl+Shift+C in terminals, as Omarchy's
+# universal copy does) and then restores the clipboard: Chromium-based browsers don't always share the primary selection.
+export PATH="$HOME/.local/bin:$HOME/.cargo/bin:$PATH"
+log="${XDG_RUNTIME_DIR:-/tmp}/spicytts.log"
+# After say exits: if nothing replaced "loading" (say died before playing) and no other say runs, clear it.
+settle() { local f="${XDG_RUNTIME_DIR:-/tmp}/spicytts-live.json"; grep -q '"loading": true' "$f" 2>/dev/null && ! pgrep -f "spicy-say( |$)" >/dev/null && echo '{"playing": false}' >"$f"; }
+loading() { echo '{"playing": false, "loading": true}' >"${XDG_RUNTIME_DIR:-/tmp}/spicytts-live.json"; }
+state="${XDG_RUNTIME_DIR:-/tmp}/spicytts.state"   # {"text", "index"} of a paused read; gone once a read finishes
+# Already speaking: stop (say saves where it was to $state). Match the say script itself (uv and its python child), not a pidfile:
+# uv runs python in its own process group, so killing the group we started missed it.
+# A say that ignores the stop for a second is stuck: kill it and carry on to read the new selection.
+if pkill -TERM -f "spicy-say( |$)"; then
+  for _ in $(seq 10); do sleep 0.1; pgrep -f "spicy-say( |$)" >/dev/null || exit; done
+  pkill -KILL -f "spicy-say( |$)"; pkill -x pw-cat
+  echo "$(date +%T) killed a stuck spicy-say" >>"$log"
+fi
+
+# Remember the window being read from (position relative to its monitor, logical px) for the plugin's edge glow.
+target() {
+  local w m
+  w=$(hyprctl activewindow -j) || return
+  m=$(hyprctl monitors -j | jq --argjson id "$(jq .monitor <<<"$w")" '.[] | select(.id == $id)')
+  jq -n --argjson w "$w" --argjson m "$m" --argjson r "$(hyprctl getoption decoration:rounding -j | jq .int)" \
+    '{x: ($w.at[0] - $m.x), y: ($w.at[1] - $m.y), w: $w.size[0], h: $w.size[1], radius: $r}' \
+    >"${XDG_RUNTIME_DIR:-/tmp}/spicytts-target.json" 2>/dev/null
+}
+
+key() { hyprctl dispatch "hl.dsp.send_key_state({ mods = \"$1\", key = \"$2\", state = \"$3\" })" >/dev/null; }
+
+target
+# Save the clipboard (first offered type) so it can be put back.
+saved=$(mktemp); stype=$(wl-paste --list-types 2>/dev/null | head -1)
+[[ -n $stype ]] && wl-paste --no-newline --type "$stype" >"$saved" 2>/dev/null
+
+mods=CTRL; hyprctl activewindow -j | grep -q '"terminal\*\?"' && mods="CTRL SHIFT"
+# Put a unique marker on the clipboard, copy, and keep the result only if the clipboard changed:
+# with nothing highlighted, apps copy nothing and the marker stays (clearing instead let old content through).
+marker="spicy-read-$$-$RANDOM$RANDOM"
+printf %s "$marker" | wl-copy
+key "$mods" C down; sleep 0.05; key "$mods" C up
+text=""
+for _ in $(seq 20); do
+  sleep 0.05
+  t=$(wl-paste --no-newline --type text/plain 2>/dev/null) || continue
+  [[ $t != "$marker" && -n $t ]] && { text=$t; break; }
+done
+
+# Restore the clipboard.
+if [[ -n $stype ]]; then wl-copy --type "$stype" <"$saved"; else wl-copy --clear; fi
+rm -f "$saved"
+
+echo "$(date +%T) $(hyprctl activewindow -j | grep -o '"class": "[^"]*"') mods=$mods len=${#text}" >>"$log"
+# Nothing new highlighted (nothing, or the same text as the paused read): resume at the paused sentence.
+if [[ -f $state ]]; then
+  saved=$(jq -r .text "$state"); idx=$(jq -r .index "$state")
+  if [[ -z ${text//[[:space:]]/} || $text == "$saved" ]]; then
+    loading; spicy-say --state "$state" --from "$idx" <<<"$saved" 2>/dev/null; settle; exit
+  fi
+fi
+[[ -z ${text//[[:space:]]/} ]] && { notify-send -t 1500 "Read aloud" "Nothing highlighted"; exit; }
+loading; spicy-say --state "$state" <<<"$text" 2>/dev/null; settle

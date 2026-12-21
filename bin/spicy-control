@@ -1,0 +1,17 @@
+#!/bin/bash
+# spicy-control toggle|stop: control SpicyTTS from its bar widget (georgeamccarthy.spicytts).
+#   toggle: pause if reading, else resume a paused read.   stop: stop and forget the paused read.
+export PATH="$HOME/.local/bin:$HOME/.cargo/bin:$PATH"
+state="${XDG_RUNTIME_DIR:-/tmp}/spicytts.state"
+pat="spicy-say( |$)"
+# After say exits: if nothing replaced "loading" (say died before playing) and no other say runs, clear it.
+settle() { local f="${XDG_RUNTIME_DIR:-/tmp}/spicytts-live.json"; grep -q '"loading": true' "$f" 2>/dev/null && ! pgrep -f "$pat" >/dev/null && echo '{"playing": false}' >"$f"; }
+loading() { echo '{"playing": false, "loading": true}' >"${XDG_RUNTIME_DIR:-/tmp}/spicytts-live.json"; }
+case $1 in
+  toggle)
+    pkill -TERM -f "$pat" && exit
+    [[ -f $state ]] && { rm -f "${XDG_RUNTIME_DIR:-/tmp}/spicytts-target.json"; loading; spicy-say --state "$state" --from "$(jq -r .index "$state")" <<<"$(jq -r .text "$state")" 2>/dev/null; settle; } ;;
+  stop)
+    pkill -TERM -f "$pat"; sleep 0.3; rm -f "$state"; echo '{"playing": false}' >"${XDG_RUNTIME_DIR:-/tmp}/spicytts-live.json" ;;
+  *) echo "usage: spicy-control toggle|stop" >&2; exit 2 ;;
+esac

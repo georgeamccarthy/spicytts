@@ -1,0 +1,165 @@
+#!/usr/bin/env -S uv run --script --quiet
+# /// script
+# requires-python = ">=3.10,<3.14"
+# dependencies = ["kokoro-onnx>=0.4", "soundfile", "onnxruntime"]
+# ///
+"""spicy-say [-v VOICE] [-s SPEED] [-o out.wav] [--state FILE] [--from N] TEXT...   (or pipe text on stdin).
+Local Kokoro TTS on CPU. Speaks sentence by sentence, generating a few ahead, so long text starts within seconds.
+Signals while speaking: SIGUSR1 = back to the previous sentence, SIGUSR2 = skip to the next, SIGTERM = stop.
+With --state, it keeps {"text", "index"} of the sentence being spoken there, so `--state FILE --from N` resumes
+at the start of that sentence; the file is removed once the text is read to the end.
+It keeps $XDG_RUNTIME_DIR/spicytts-live.json current (playing / loading / paused) for the read-aloud bar plugin
+(georgeamccarthy.spicytts): the sentence playing, its index, and when it started."""
+import argparse, json, os, re, signal, subprocess, sys, threading, time
+import onnxruntime as ort; ort.set_default_logger_severity(3)
+from kokoro_onnx import Kokoro
+
+d = os.path.expanduser("~/.local/share/kokoro")
+p = argparse.ArgumentParser()
+p.add_argument("-v", "--voice", default="bm_daniel")
+p.add_argument("-s", "--speed", type=float, default=1.0)
+p.add_argument("-o", "--out")
+p.add_argument("--state")
+p.add_argument("--from", dest="start", type=int, default=0)
+p.add_argument("text", nargs="*")
+a = p.parse_args()
+text = " ".join(a.text) or sys.stdin.read()
+if not text.strip():
+    sys.exit("nothing to say")
+lang = "en-us" if a.voice[0] == "a" else "en-gb"
+k = Kokoro(f"{d}/kokoro-v1.0.onnx", f"{d}/voices-v1.0.bin")
+
+if a.out:
+    import soundfile as sf
+    samples, sr = k.create(text, voice=a.voice, speed=a.speed, lang=lang)
+    sf.write(a.out, samples, sr); sys.exit()
+
+# Sentences: split after . ! ? (optionally followed by a closing quote or bracket) and at line breaks.
+sentences = [s.strip() for s in re.split(r'(?<=[.!?])\s+|(?<=[.!?]["\'”’)\]])\s+|\n+', text) if s and s.strip()]
+n = len(sentences)
+AHEAD, GAP = 4, 0.25           # sentences generated ahead of the one playing; pause between sentences (s)
+
+cache, cond = {}, threading.Condition()
+pos = min(max(a.start, 0), n)  # next sentence to send to the player
+def generate():
+    while True:
+        with cond:
+            todo = [i for i in range(pos, min(pos + AHEAD, n)) if i not in cache]
+            if not todo:
+                cond.wait(0.5); continue
+            i = todo[0]
+        try:
+            samples, sr = k.create(sentences[i], voice=a.voice, speed=a.speed, lang=lang)
+            audio = samples.astype("float32").tobytes()
+        except Exception as e:                      # e.g. a "sentence" of only symbols: skip it, never stall
+            print(f"say: skipping sentence {i}: {e}", file=sys.stderr)
+            audio, sr = b"", 24000
+        with cond:
+            cache[i] = (audio, sr); cond.notify_all()
+threading.Thread(target=generate, daemon=True).start()
+
+player, starts, play_end = None, [], 0.0   # starts: (sentence index, time it begins playing)
+durations = {}                             # sentence index -> seconds of speech (without the gap)
+LIVE = os.path.join(os.environ.get("XDG_RUNTIME_DIR", "/tmp"), "spicytts-live.json")
+def live(data):
+    try:
+        with open(LIVE, "w") as f: json.dump(data, f)
+    except OSError:
+        pass
+def current():
+    now, sts = time.monotonic(), list(starts)
+    idx = sts[0][0] if sts else pos
+    for i, t in sts:
+        if t <= now: idx = i
+    return idx
+def announce():
+    # Rewrite spicytts-live.json whenever the audible sentence changes. Times are wall-clock ms for the plugin.
+    last = None
+    while True:
+        time.sleep(0.05)
+        sts = list(starts)
+        if not sts: last = None; continue
+        idx = current()
+        if idx == last: continue
+        last = idx
+        t0 = next((t for i, t in reversed(sts) if i == idx), time.monotonic())
+        live({"playing": True, "index": idx, "count": n, "sentence": sentences[idx],
+              "startMs": int((time.time() + t0 - time.monotonic()) * 1000), "durationMs": int(durations.get(idx, 0) * 1000)})
+threading.Thread(target=announce, daemon=True).start()
+def save(idx):
+    if a.state:
+        try:
+            with open(a.state, "w") as f: json.dump({"text": text, "index": idx}, f)
+        except OSError:
+            pass
+def stop_player():
+    global player, starts, play_end
+    if player:
+        player.kill(); player.wait()
+    player, starts, play_end = None, [], 0.0
+
+# Signal handlers only record what was asked; the loop below acts on it between short audio chunks.
+# (Raising from a handler could land inside a lock and leave it held, which hung say.)
+jump = 0
+def on_jump(sig, _):
+    global jump
+    jump += -1 if sig == signal.SIGUSR1 else 1
+def on_term(*_):
+    idx = current(); save(idx)
+    live({"playing": False, "paused": bool(a.state), "index": idx, "count": n})
+    if player: player.kill()
+    os._exit(0)
+signal.signal(signal.SIGTERM, on_term); signal.signal(signal.SIGINT, on_term)
+signal.signal(signal.SIGUSR1, on_jump); signal.signal(signal.SIGUSR2, on_jump)
+
+CHUNK = 4 * 2400   # bytes per write: 0.1 s at 24 kHz, so a jump lands within about that
+def handle_jump():
+    global jump, pos
+    if not jump: return False
+    d, jump = jump, 0
+    new = min(max(current() + d, 0), n - 1)
+    stop_player()
+    with cond:
+        pos = new; cond.notify_all()
+    save(pos)
+    return True
+
+live({"playing": False, "loading": True})
+save(pos)
+while True:
+    if pos < n:
+        if pos not in cache and time.monotonic() >= play_end:
+            live({"playing": False, "loading": True})   # nothing audible while this sentence generates
+        with cond:
+            while pos not in cache and not jump: cond.wait(0.1)
+            item = cache.get(pos)
+        if handle_jump() or item is None: continue
+        audio, sr = item
+        if not audio:
+            with cond: pos += 1; cond.notify_all()
+            continue
+        audio += bytes(4 * int(sr * GAP))
+        if player is None:
+            player = subprocess.Popen(["pw-cat", "--playback", "--raw", "--format", "f32", "--rate", str(sr),
+                                       "--channels", "1", "-"], stdin=subprocess.PIPE, stderr=subprocess.DEVNULL)
+        durations[pos] = len(audio) / 4 / sr - GAP
+        begin = max(play_end, time.monotonic())
+        starts.append((pos, begin)); play_end = begin + len(audio) / 4 / sr
+        with cond:
+            pos += 1; cond.notify_all()
+        try:
+            for off in range(0, len(audio), CHUNK):
+                if jump: break
+                player.stdin.write(audio[off:off + CHUNK]); player.stdin.flush()
+        except BrokenPipeError:
+            stop_player()
+        handle_jump()
+    else:
+        # Everything is queued: wait for the player to drain, saving where we are and still taking jumps.
+        if handle_jump(): continue
+        if time.monotonic() >= play_end: break
+        save(current()); time.sleep(0.1)
+stop_player()
+live({"playing": False})
+if a.state and os.path.exists(a.state):
+    os.remove(a.state)
