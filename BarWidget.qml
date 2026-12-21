@@ -294,6 +294,14 @@ BarWidget {
 
       Text {
         textFormat: Text.PlainText
+        topPadding: Style.space(6)
+        text: strings.t("hint.clicks")
+        color: Qt.rgba(Commons.Color.popups.text.r, Commons.Color.popups.text.g, Commons.Color.popups.text.b, 0.5)
+        font.family: Style.font.family
+        font.pixelSize: Style.font.bodySmall
+      }
+      Text {
+        textFormat: Text.PlainText
         text: strings.t("edit")
         color: Commons.Color.accent
         font.family: Style.font.family

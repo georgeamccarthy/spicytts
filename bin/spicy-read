@@ -1,7 +1,7 @@
 #!/bin/bash
 # SpicyTTS: read the highlighted text aloud with Kokoro (`spicy-say`). Run again while speaking to pause; run again with nothing new
 # highlighted to resume from the start of the paused sentence.
-# Bound to Left Option tapped alone (Hyprland release bind on ALT + Alt_L, added by install.sh).
+# Bound by default to Left Alt tapped alone (keys are set in ~/.config/spicytts/config.json; see spicy-control keys).
 # Gets the text by sending the copy shortcut (Ctrl+C, or Ctrl+Shift+C in terminals, as Omarchy's
 # universal copy does) and then restores the clipboard: Chromium-based browsers don't always share the primary selection.
 export PATH="$HOME/.local/bin:$HOME/.cargo/bin:$PATH"

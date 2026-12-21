@@ -20,5 +20,6 @@
   "action.speed": "Faster or slower",
   "setting.glow": "Glow",
   "key.left": "Left %1",
-  "key.right": "Right %1"
+  "key.right": "Right %1",
+  "hint.clicks": "Middle-click to pause, right-click to stop"
 }

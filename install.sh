@@ -53,4 +53,4 @@ LUA
 hyprctl reload >/dev/null 2>&1 || true
 rm -f "$bin/spicy-skip"   # replaced by spicy-key
 
-echo "Done. Highlight some text and tap Left Option."
+echo "Done. Highlight some text and tap Left Alt (Option on a Mac)."

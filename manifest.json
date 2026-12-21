@@ -2,10 +2,10 @@
   "schemaVersion": 1,
   "id": "georgeamccarthy.spicytts",
   "name": "SpicyTTS",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "author": "georgeamccarthy",
   "license": "MIT",
-  "description": "Reads highlighted text aloud in a natural voice that runs on your machine. Tap Left Option to start, pause and resume.",
+  "description": "Reads highlighted text aloud in a natural voice that runs on your machine. Tap Left Alt to start, pause and resume.",
   "kinds": [
     "bar-widget"
   ],

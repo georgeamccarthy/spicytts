@@ -27,6 +27,6 @@ case $1 in
     jq --argjson d "$step" '.speed = ((((.speed // 1) + $d) * 10 | round) / 10 | if . < 0.5 then 0.5 elif . > 2 then 2 else . end)' "$cfg" >"$tmp" && cat "$tmp" >"$cfg"
     rm -f "$tmp"
     kill -HUP "$pid"
-    omarchy-osd -m "SpicyTTS speed $(jq -r '.speed' "$cfg")×" -d 900 >/dev/null 2>&1 || true ;;
+    omarchy-osd -m "SpicyTTS speed $(printf %.1f "$(jq -r '.speed' "$cfg")")×" -d 900 >/dev/null 2>&1 || true ;;
   *) echo "usage: spicy-key back|next|faster|slower" >&2; exit 2 ;;
 esac
